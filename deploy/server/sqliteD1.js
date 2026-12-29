@@ -1,7 +1,7 @@
 /**
  * SQLite D1 适配器
  * 使用 better-sqlite3 模拟 Cloudflare D1 的 API 接口
- * 使得现有的 d1Database.js 无需修改即可在 Node.js 中运行
+ * 让 Node.js 与 Cloudflare D1 共用数据库适配器
  */
 
 import Database from 'better-sqlite3';
@@ -13,11 +13,25 @@ export class SqliteD1 {
         this.db.pragma('foreign_keys = ON');
     }
 
+    // 当前连接的写入由 total_changes 记录，其他连接的提交由 data_version 记录。
+    async getChangeToken() {
+        const row = await this.prepare(
+            'SELECT total_changes() AS changes, data_version AS version FROM pragma_data_version'
+        ).first();
+        return `${row.changes}:${row.version}`;
+    }
+
     /**
      * 初始化数据库（执行 SQL 脚本）
      */
     exec(sql) {
         this.db.exec(sql);
+    }
+
+    applySchemaBatch(statements) {
+        this.db.transaction(() => {
+            for (const sql of statements) this.db.exec(sql);
+        })();
     }
 
     /**
